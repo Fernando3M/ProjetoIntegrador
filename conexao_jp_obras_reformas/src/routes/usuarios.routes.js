@@ -1,171 +1,216 @@
-import express, { Router } from 'express';
-import conexao from '../config/conexao.js'
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { Router } from "express";
+import conexao from "../config/conexao.js";
 
 const router = Router();
 
-const diretorioAtual = path.dirname(fileURLToPath(import.meta.url));
-const diretorioPublic = path.resolve(diretorioAtual, '..', 'public');
-
-router.use(express.json())
-router.use(express.static(diretorioPublic))
-
-
-
-router.post("/api/cadastrar", async (req, res) => {
-    const { nome, email, senha, telefone } = req.body;
-
-    if (!nome || !email || !senha) {
-        return res.status(400).json({
-            mensagem: "Nome, e-mail e senha são obrigatórios"
-        });
-    }
-
-    try {
-        const sql = 'insert into usuario (nome, email, senha, telefone) values (?, ?, ?, ?)';
-        const [resultado] = await conexao.query(sql, [nome, email, senha, telefone]);
-
-        return res.status(201).json({
-            mensagem: "Usuário cadastrado com sucesso",
-            usuario: {
-                id: resultado.insertId,
-                nome,
-                email,
-                telefone
-            }
-        });
-    } catch (erro) {
-        if (erro.code === "ER_DUP_ENTRY") {
-            return res.status(409).json({
-                mensagem: "Este e-mail já está cadastrado"
-            });
-        }
-
-        console.error(erro);
-        return res.status(500).json({
-            mensagem: "Erro ao cadastrar o usuário"
-        });
-    }
-});
-
-router.post("/", async (req, res) => {
-    const { email, senha} = req.body;
-
-    if (!email || !senha) {
-        return res.status(400).json({
-            mensagem: "E-mail e senha são obrigatórios"
-        });
-    }
-
-    try {
-        const sql = 'select id_usuario, nome, email from usuario where email = ? and senha = ?';
-        const [linhas] = await conexao.query(sql, [email, senha]);
-
-        if (linhas.length === 0) {
-            return res.status(401).json({
-                mensagem: "E-mail ou senha inválidos"
-            });
-        }
-
-        return res.json({
-            mensagem: "Login realizado com sucesso",
-            usuario: linhas[0]
-        });
-    } catch (erro) {
-        console.error(erro);
-        return res.status(500).json({
-            mensagem: "Erro ao realizar login"
-        });
-    }
-});
-
+/*
+  GET /api/usuarios
+  Lista os usuários sem mostrar as senhas.
+*/
 router.get("/", async (req, res) => {
-    try {
+  try {
+    const sql = `
+      SELECT id_usuario, nome, email, telefone, data_cadastro
+      FROM usuario
+    `;
 
-        const [linhas] = await conexao.query('select * from usuario');
+    const [usuarios] = await conexao.query(sql);
 
-        res.json(linhas);
-    } catch (erro) {
+    return res.status(200).json(usuarios);
+  } catch (erro) {
+    console.error("Erro ao buscar usuários:", erro);
 
-        res.status(500).json({
-            mensagem: "Erro ao buscar informações no banco de dados"
-        })
+    return res.status(500).json({
+      mensagem: "Erro ao buscar usuários"
+    });
+  }
+});
+
+/*
+  POST /api/usuarios/cadastrar
+  Cadastra um usuário.
+*/
+router.post("/cadastrar", async (req, res) => {
+  const { nome, email, senha, telefone } = req.body;
+
+  if (!nome || !email || !senha || !telefone) {
+    return res.status(400).json({
+      mensagem: "Nome, e-mail, senha e telefone são obrigatórios"
+    });
+  }
+
+  try {
+    const sql = `
+      INSERT INTO usuario (nome, email, senha, telefone)
+      VALUES (?, ?, ?, ?)
+    `;
+
+    const [resultado] = await conexao.query(sql, [
+      nome,
+      email,
+      senha,
+      telefone
+    ]);
+
+    return res.status(201).json({
+      mensagem: "Usuário cadastrado com sucesso",
+      usuario: {
+        id: resultado.insertId,
+        nome,
+        email,
+        telefone
+      }
+    });
+  } catch (erro) {
+    console.error("Erro ao cadastrar usuário:", erro);
+
+    if (erro.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensagem: "Este e-mail já está cadastrado"
+      });
     }
-})
 
-router.post("/api/login", async (req, res) => {
+    return res.status(500).json({
+      mensagem: "Erro ao cadastrar o usuário"
+    });
+  }
+});
 
-    const { nome, email, senha, telefone, data_cadastro } = req.body
+/*
+  POST /api/usuarios/login
+  Verifica o e-mail e a senha.
+*/
+router.post("/login", async (req, res) => {
+  const { email, senha } = req.body;
 
-    try {
+  if (!email || !senha) {
+    return res.status(400).json({
+      mensagem: "E-mail e senha são obrigatórios"
+    });
+  }
 
-        const SQL = 'insert into usuario (nome, email, senha, telefone) values (?,?,?,?)'
-        const [resultado] = await conexao.query(SQL, [nome, email, senha, telefone])
+  try {
+    const sql = `
+      SELECT id_usuario, nome, email, telefone
+      FROM usuario
+      WHERE email = ? AND senha = ?
+    `;
 
-        res.status(201).json({
-            mensagem: 'Usuario cadastrado com sucesso',
-            usuario: {
-                id: resultado.insertId,
-                nome,
-                email,
-                senha,
-                telefone
-            }
-        })
-    } catch (erro) {
-        console.log(erro);
+    const [usuarios] = await conexao.query(sql, [
+      email,
+      senha
+    ]);
 
-        res.status(500).json({
-            mensagem: "Erro ao inserir informações no banco de dados",
-            erro: erro.message
-        });
+    if (usuarios.length === 0) {
+      return res.status(401).json({
+        mensagem: "E-mail ou senha inválidos"
+      });
     }
-})
 
-router.put('/:id', async (req, res) => {
-    const { id } = req.params
-    const { nome, email, senha, telefone } = req.body
-    try {
-        const sql = 'update usuario set nome = ?, email = ?, senha = ?, telefone = ? where id_usuario = ?'
-        const [atualizacao] = await conexao.query(sql, [nome, email, senha, telefone, id])
+    return res.status(200).json({
+      mensagem: "Login realizado com sucesso",
+      usuario: usuarios[0]
+    });
+  } catch (erro) {
+    console.error("Erro ao realizar login:", erro);
 
-        if (atualizacao.affectedRows === 0) {
-            return res.status(404).json({
-                mensagem: 'Usuário inexistente'
-            })
-        }
+    return res.status(500).json({
+      mensagem: "Erro ao realizar login"
+    });
+  }
+});
 
-        res.json({
-            mensagem: 'Usuário atualizado'
-        })
-    } catch (erro) {
-        res.status(500).json({
-            mensagem: 'Erro ao atualizar o usuário'
-        })
+/*
+  PUT /api/usuarios/:id
+  Atualiza um usuário.
+*/
+router.put("/:id", async (req, res) => {
+  const { id } = req.params;
+  const { nome, email, senha, telefone } = req.body;
+
+  if (!nome || !email || !senha || !telefone) {
+    return res.status(400).json({
+      mensagem: "Nome, e-mail, senha e telefone são obrigatórios"
+    });
+  }
+
+  try {
+    const sql = `
+      UPDATE usuario
+      SET nome = ?, email = ?, senha = ?, telefone = ?
+      WHERE id_usuario = ?
+    `;
+
+    const [resultado] = await conexao.query(sql, [
+      nome,
+      email,
+      senha,
+      telefone,
+      id
+    ]);
+
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensagem: "Usuário inexistente"
+      });
     }
-})
 
-router.delete('/:id', async (req, res) => {
-    const { id } = req.params
-    try {
-        const sql = 'delete from usuario where id_usuario = ?'
-        const [exclusao] = await conexao.query(sql, [id])
+    return res.status(200).json({
+      mensagem: "Usuário atualizado com sucesso"
+    });
+  } catch (erro) {
+    console.error("Erro ao atualizar usuário:", erro);
 
-        if (exclusao.affectedRows === 0) {
-            return res.status(404).json({
-                mensagem: 'Usuário inexistente'
-            });
-        }
-
-        return res.json({
-            mensagem: "Usuário excluido com sucesso"
-        });
-    } catch (erro) {
-        res.status(500).json({
-            mensagem: 'Não foi possível excluir o usuário'
-        })
+    if (erro.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        mensagem: "Este e-mail já está cadastrado"
+      });
     }
-})
+
+    return res.status(500).json({
+      mensagem: "Erro ao atualizar o usuário"
+    });
+  }
+});
+
+/*
+  DELETE /api/usuarios/:id
+  Exclui um usuário.
+*/
+router.delete("/:id", async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const sql = `
+      DELETE FROM usuario
+      WHERE id_usuario = ?
+    `;
+
+    const [resultado] = await conexao.query(sql, [id]);
+
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        mensagem: "Usuário inexistente"
+      });
+    }
+
+    return res.status(200).json({
+      mensagem: "Usuário excluído com sucesso"
+    });
+  } catch (erro) {
+    console.error("Erro ao excluir usuário:", erro);
+
+    if (erro.code === "ER_ROW_IS_REFERENCED_2") {
+      return res.status(409).json({
+        mensagem:
+          "O usuário não pode ser excluído porque possui dados relacionados"
+      });
+    }
+
+    return res.status(500).json({
+      mensagem: "Não foi possível excluir o usuário"
+    });
+  }
+});
 
 export default router;

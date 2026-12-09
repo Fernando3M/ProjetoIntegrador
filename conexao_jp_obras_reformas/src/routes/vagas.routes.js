@@ -4,7 +4,7 @@ import conexao from '../config/conexao.js'
 const router = Router();
 
 
-router.get("/vaga", async (req, res) => {
+router.get("/", async (req, res) => {
     try {
         const [linhas] = await conexao.query('select * from vaga');
         res.json(linhas);
@@ -83,7 +83,7 @@ router.delete('/:id', async (req, res) => {
         return res.json({
         mensagem: "Vaga excluída com sucesso"
         });
-        
+
     } catch (erro) {
         res.status(500).json({
             mensagem: 'Não foi possível excluir a vaga'

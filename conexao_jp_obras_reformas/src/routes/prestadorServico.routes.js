@@ -5,7 +5,7 @@ const router = Router();
 
 
 
-router.get("/prestadorServico", async (req, res) => {
+router.get("/", async (req, res) => {
     try {
         const [linhas] = await conexao.query('select * from prestador_servico')
         res.json(linhas);
